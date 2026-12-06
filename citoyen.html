@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>REFUGE — Espace Citoyens</title>
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+</head>
+<body>
+  <div class="tricolore"></div>
+  <header>
+    <div class="topbar">
+      <a href="index.html" class="brand"><span>URGENCE FEU</span>REFUGE</a>
+      <nav>
+        <a href="index.html">Accueil</a>
+        <a href="citoyen.html" class="active">Espace Citoyens</a>
+        <a href="gestionnaire.html">Espace Gestionnaires</a>
+        <a href="secours.html">Espace Secours</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container">
+    <h1>Espace Citoyens — Centres d'accueil sûrs et disponibles</h1>
+    <p style="margin-bottom:1rem;">Les centres saturés, fermés ou menacés sont masqués automatiquement. Aucune donnée GPS n'est conservée (RGPD).</p>
+
+    <div class="bloc">
+      <h2>Rechercher un centre proche</h2>
+      <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
+        <input type="text" id="recherche" placeholder="Ex : Marseille, Nice, Toulon, Bordeaux..." oninput="afficherCentres()" style="flex:1; margin-bottom:0;">
+        <button type="button" class="btn btn-bleu" onclick="utiliserGPS()">Géolocalisation GPS</button>
+      </div>
+      <p id="msg-gps" style="font-size:0.85rem; margin-top:0.5rem; font-weight:700;"></p>
+    </div>
+
+    <div id="map"></div>
+
+    <h2>État des centres disponibles</h2>
+    <div id="grille-centres" class="grille-2"></div>
+
+    <div class="bloc" style="margin-top:1.5rem;">
+      <h2>Consignes et alertes (fermetures et infos officielles)</h2>
+      <div id="consignes-citoyen"></div>
+    </div>
+  </main>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="js/donnees.js"></script>
+  <script>
+    const map = L.map("map").setView([43.5, 5.8], 7);
+    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { attribution: "&copy; OpenStreetMap" }).addTo(map);
+    const calque = L.layerGroup().addTo(map);
+
+    // Zone incendie active sur la carte (secteur Toulon Nord)
+    L.circle([43.15, 5.95], { color: "#e1000f", fillColor: "#e1000f", fillOpacity: 0.25, radius: 4500 })
+      .addTo(map).bindPopup("Zone incendie active — Toulon Nord");
+
+    const paramVille = new URLSearchParams(window.location.search).get("q");
+    if (paramVille) {
+      document.getElementById("recherche").value = paramVille;
+    }
+
+    function afficherCentres() {
+      const filtre = document.getElementById("recherche").value.toLowerCase();
+      const grille = document.getElementById("grille-centres");
+      grille.innerHTML = "";
+      calque.clearLayers();
+
+      CENTRES.forEach(c => {
+        if (c.statut !== "OUVERT") return;
+        if (filtre && !c.commune.toLowerCase().includes(filtre) && !c.nom.toLowerCase().includes(filtre)) return;
+
+        L.marker([c.lat, c.lng]).addTo(calque).bindPopup(`<strong>${c.nom}</strong><br>${c.places} places libres`);
+
+        grille.innerHTML += `
+          <div class="bloc">
+            <div style="display:flex; justify-content:space-between; align-items:center;">
+              <span class="badge ouvert">${c.statut}</span>
+              <strong style="font-family:monospace; font-size:1.1rem;">${c.places} / ${c.cap_max} places</strong>
+            </div>
+            <h3 style="margin:0.5rem 0 0.2rem;">${c.nom}</h3>
+            <p style="font-size:0.88rem; margin-bottom:0.4rem;">${c.adresse}</p>
+            <p style="font-size:0.85rem; font-weight:700; margin-bottom:0.4rem;">${c.services}</p>
+            <p style="font-family:monospace; font-size:0.8rem; margin-bottom:0.8rem;">Dernière mise à jour : ${c.maj}</p>
+            <a class="btn btn-bleu" target="_blank" href="https://www.openstreetmap.org/directions?to=${c.lat},${c.lng}">Rejoindre le centre (Itinéraire)</a>
+          </div>
+        `;
+      });
+    }
+
+    function utiliserGPS() {
+      const msg = document.getElementById("msg-gps");
+      if (!navigator.geolocation) {
+        msg.textContent = "GPS non disponible sur ce navigateur.";
+        return;
+      }
+      if (!confirm("RGPD : Autorisez-vous l'accès ponctuel à votre position GPS ? Elle ne sera pas enregistrée.")) return;
+      navigator.geolocation.getCurrentPosition(pos => {
+        map.setView([pos.coords.latitude, pos.coords.longitude], 11);
+        L.marker([pos.coords.latitude, pos.coords.longitude]).addTo(map).bindPopup("Votre position").openPopup();
+        msg.textContent = "Carte centrée sur votre position.";
+      });
+    }
+
+    const consignes = document.getElementById("consignes-citoyen");
+    ALERTES.forEach(a => {
+      consignes.innerHTML += `<p style="padding:0.5rem 0; border-bottom:1px solid #111827;"><strong>[${a.date}] ${a.titre} :</strong> ${a.texte}</p>`;
+    });
+
+    afficherCentres();
+  </script>
+</body>
+</html>

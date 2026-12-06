@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>REFUGE — Espace Secours</title>
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+</head>
+<body>
+  <div class="tricolore"></div>
+  <header>
+    <div class="topbar">
+      <a href="index.html" class="brand"><span>URGENCE FEU</span>REFUGE</a>
+      <nav>
+        <a href="index.html">Accueil</a>
+        <a href="citoyen.html">Espace Citoyens</a>
+        <a href="gestionnaire.html">Espace Gestionnaires</a>
+        <a href="secours.html" class="active">Espace Secours</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container">
+    <h1>Espace Secours / Préfecture</h1>
+
+    <section id="auth-secours" class="bloc" style="max-width:440px;">
+      <h2>Authentification / Connexion Autorité</h2>
+      <label for="email-secours">Identifiant SDIS / Préfecture</label>
+      <input type="email" id="email-secours" name="email">
+      <label for="mdp-secours">Mot de passe</label>
+      <input type="password" id="mdp-secours" name="password">
+      <button type="button" class="btn btn-rouge" onclick="connexionSecours()">Accéder au poste de commandement</button>
+    </section>
+
+    <section id="pc-secours" class="cache">
+      <div class="bloc">
+        <h2>1. Visualiser la carte des centres (vue départementale)</h2>
+        <div id="map"></div>
+      </div>
+
+      <div class="bloc">
+        <h2>2. Signaler un centre menacé (retrait immédiat côté citoyen)</h2>
+        <table>
+          <thead>
+            <tr>
+              <th>Centre</th>
+              <th>Places</th>
+              <th>Statut</th>
+              <th>Action</th>
+            </tr>
+          </thead>
+          <tbody id="table-centres"></tbody>
+        </table>
+      </div>
+
+      <div class="grille-2">
+        <div class="bloc">
+          <h2>3. Valider les comptes gestionnaires</h2>
+          <div id="liste-comptes"></div>
+        </div>
+
+        <div class="bloc">
+          <h2>4. Suivre l'évolution des capacités</h2>
+          <table>
+            <thead>
+              <tr>
+                <th>Date / Heure</th>
+                <th>Centre</th>
+                <th>Modification</th>
+              </tr>
+            </thead>
+            <tbody id="table-historique"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="js/donnees.js"></script>
+  <script>
+    let mapSecours = null;
+
+    function connexionSecours() {
+      document.getElementById("auth-secours").classList.add("cache");
+      document.getElementById("pc-secours").classList.remove("cache");
+
+      if (!mapSecours) {
+        mapSecours = L.map("map").setView([43.5, 5.8], 7);
+        L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { attribution: "&copy; OpenStreetMap" }).addTo(mapSecours);
+        CENTRES.forEach(c => {
+          L.marker([c.lat, c.lng]).addTo(mapSecours).bindPopup(`<strong>${c.nom}</strong> — ${c.statut} (${c.places}/${c.cap_max})`);
+        });
+      }
+      setTimeout(() => mapSecours.invalidateSize(), 100);
+      afficherPC();
+    }
+
+    function afficherPC() {
+      const tbody = document.getElementById("table-centres");
+      tbody.innerHTML = "";
+      CENTRES.forEach(c => {
+        tbody.innerHTML += `
+          <tr>
+            <td><strong>${c.nom}</strong> (${c.commune})</td>
+            <td>${c.places} / ${c.cap_max}</td>
+            <td><span class="badge ${c.statut.toLowerCase()}">${c.statut}</span></td>
+            <td><button type="button" class="btn btn-rouge" onclick="signalerMenace(${c.id})">Déclarer MENACÉ</button></td>
+          </tr>
+        `;
+      });
+
+      const comptesDiv = document.getElementById("liste-comptes");
+      comptesDiv.innerHTML = "";
+      COMPTES_ATTENTE.forEach((u, index) => {
+        comptesDiv.innerHTML += `
+          <div style="display:flex; justify-content:space-between; align-items:center; padding:0.5rem 0; border-bottom:1px solid #111827;">
+            <div><strong>${u.nom}</strong><br><small>${u.structure}</small></div>
+            <button type="button" class="btn btn-vert" onclick="validerCompte(${index})">Valider</button>
+          </div>
+        `;
+      });
+
+      const histBody = document.getElementById("table-historique");
+      histBody.innerHTML = "";
+      HISTORIQUE.forEach(h => {
+        histBody.innerHTML += `<tr><td>${h.date}</td><td>${h.centre}</td><td>${h.detail}</td></tr>`;
+      });
+    }
+
+    function signalerMenace(id) {
+      const c = CENTRES.find(x => x.id === id);
+      c.statut = "MENACE";
+      HISTORIQUE.unshift({ date: "06/12/2026 16:25", centre: c.nom, detail: "Déclaré MENACÉ par Secours" });
+      afficherPC();
+    }
+
+    function validerCompte(index) {
+      COMPTES_ATTENTE.splice(index, 1);
+      afficherPC();
+    }
+  </script>
+</body>
+</html>

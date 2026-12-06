@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>REFUGE — Portail d'orientation d'urgence</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <div class="tricolore"></div>
+  <header>
+    <div class="topbar">
+      <a href="index.html" class="brand"><span>URGENCE FEU</span>REFUGE</a>
+      <nav>
+        <a href="index.html" class="active">Accueil</a>
+        <a href="citoyen.html">Espace Citoyens</a>
+        <a href="gestionnaire.html">Espace Gestionnaires</a>
+        <a href="secours.html">Espace Secours</a>
+      </nav>
+    </div>
+  </header>
+
+  <div class="bandeau-alerte">
+    ALERTE EN COURS : Incendie actif secteur Toulon Nord — Vérifiez les centres disponibles avant de prendre la route.
+  </div>
+
+  <main class="container">
+    <h1>Portail d'orientation face aux incendies</h1>
+    <p>Dispositif d'information en temps réel sur les structures d'hébergement d'urgence.</p>
+
+    <div class="layout-accueil">
+      <!-- Colonne principale -->
+      <div>
+        <section class="bloc bloc-urgence">
+          <span class="badge ouvert">Accès libre sans compte</span>
+          <h2 style="margin-top:0.5rem;">Espace Citoyens / Sinistrés — Trouver un abri</h2>
+          <p style="margin-bottom:0.85rem;">Consultez immédiatement les centres ouverts hors zone de danger autour de votre position.</p>
+
+          <form action="citoyen.html" method="get" style="display:flex; gap:0.5rem; flex-wrap:wrap;">
+            <input type="text" name="q" placeholder="Ex : Marseille, Nice, Toulon, Bordeaux..." style="flex:1; margin-bottom:0;">
+            <button type="submit" class="btn btn-bleu">Rechercher un centre</button>
+          </form>
+        </section>
+
+        <section class="bloc">
+          <h2>Consignes officielles et fermetures de centres</h2>
+          <div id="liste-alertes"></div>
+        </section>
+      </div>
+
+      <!-- Colonne accès professionnels -->
+      <aside class="bloc">
+        <h2>Accès professionnels habilités</h2>
+        <p style="font-size:0.88rem; margin-bottom:0.5rem;">Espaces réservés aux agents des communes, gestionnaires de centres et services de l'État.</p>
+
+        <div class="ligne-acces">
+          <span class="badge sature">Compte validé requis</span>
+          <h3 style="font-size:1rem; margin:0.4rem 0;">Espace Gestionnaires de Centres</h3>
+          <p style="font-size:0.88rem; margin-bottom:0.65rem;">Mise à jour des places libres, statut du centre et signalement des besoins matériels.</p>
+          <a href="gestionnaire.html" class="btn">Connexion Gestionnaire</a>
+        </div>
+
+        <div class="ligne-acces">
+          <span class="badge menace">Autorités &amp; SDIS</span>
+          <h3 style="font-size:1rem; margin:0.4rem 0;">Espace Secours / Préfecture</h3>
+          <p style="font-size:0.88rem; margin-bottom:0.65rem;">Supervision départementale, déclaration de zone menacée et validation des comptes.</p>
+          <a href="secours.html" class="btn btn-rouge">Connexion Secours</a>
+        </div>
+      </aside>
+    </div>
+  </main>
+
+  <footer>
+    <div class="footer-inner">
+      <span>Équipe 3 : BELABBAS Bilal (G1), BOUHRAMECH Amine (G3-1), BRAGA Paulo (G3-1), CHANGA Amir (G1), HAMANI Anas (G4-2)</span>
+    </div>
+  </footer>
+
+  <script src="js/donnees.js"></script>
+  <script>
+    const box = document.getElementById("liste-alertes");
+    ALERTES.forEach(a => {
+      box.innerHTML += `
+        <div style="padding:0.75rem 0; border-bottom:1px solid #111827;">
+          <span class="badge menace">OFFICIEL</span>
+          <strong style="display:block; margin:0.35rem 0;">${a.titre}</strong>
+          <p style="font-size:0.9rem; margin-bottom:0.25rem;">${a.texte}</p>
+          <small style="font-family:monospace;">Publié le ${a.date}</small>
+        </div>
+      `;
+    });
+  </script>
+</body>
+</html>

@@ -21,8 +21,9 @@ Avancement du projet :
   * historique.php (lecture de l'historique des modifications avec jointure sur centres et utilisateurs, réservé au rôle admin)
 
 Prochaines étapes :
-- Ajout de la table historique et création de api/centre_update.php (mise à jour des centres avec traçabilité)
 - Branchement du front-end (remplacement de js/data.js par des appels fetch() vers l'API)
+- Ajout des filtres par services (PMR, animaux, restauration), compteur de résultats et bouton de copie d'adresse sur citoyen.html
+- Sécurisation des endpoints POST de alertes.php et incidents.php via auth_guard.php
 
 Installation et lancement (en local avec XAMPP) :
 1. Prérequis

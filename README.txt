@@ -22,6 +22,7 @@ Avancement du projet :
 
 Prochaines étapes :
 - Branchement du front-end (remplacement de js/data.js par des appels fetch() vers l'API)
+- Étapes de vérification (tests des parcours Citoyen, Gestionnaire et Secours, contrôle de la persistance en BDD et de l'historique)
 - Ajout des filtres par services (PMR, animaux, restauration), compteur de résultats et bouton de copie d'adresse sur citoyen.html
 - Sécurisation des endpoints POST de alertes.php et incidents.php via auth_guard.php
 

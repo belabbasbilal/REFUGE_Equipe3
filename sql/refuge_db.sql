@@ -240,6 +240,26 @@ ALTER TABLE `alertes`
   ADD CONSTRAINT `alertes_ibfk_1` FOREIGN KEY (`incident_id`) REFERENCES `incidents` (`id`) ON DELETE SET NULL;
 COMMIT;
 
+  
+-- Structure de la table `historique`
+
+  CREATE TABLE `historique` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `centre_id` int(11) NOT NULL,
+  `utilisateur_id` int(11) DEFAULT NULL,
+  `ancien_etat` varchar(20) DEFAULT NULL,
+  `nouvel_etat` varchar(20) NOT NULL,
+  `anciennes_places` int(11) DEFAULT NULL,
+  `nouvelles_places` int(11) NOT NULL,
+  `detail` varchar(255) DEFAULT NULL,
+  `date_modif` datetime DEFAULT current_timestamp(),
+  PRIMARY KEY (`id`),
+  KEY `centre_id` (`centre_id`),
+  KEY `utilisateur_id` (`utilisateur_id`),
+  CONSTRAINT `historique_ibfk_1` FOREIGN KEY (`centre_id`) REFERENCES `centres` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `historique_ibfk_2` FOREIGN KEY (`utilisateur_id`) REFERENCES `utilisateurs` (`id`) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 /*!40101 SET CHARACTER_SET_CLIENT=@OLD_CHARACTER_SET_CLIENT */;
 /*!40101 SET CHARACTER_SET_RESULTS=@OLD_CHARACTER_SET_RESULTS */;
 /*!40101 SET COLLATION_CONNECTION=@OLD_COLLATION_CONNECTION */;

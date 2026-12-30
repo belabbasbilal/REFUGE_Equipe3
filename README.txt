@@ -9,6 +9,7 @@ Avancement du projet :
 - Début d'intégration de la cartographie interactive Leaflet / OpenStreetMap
 - Mise en place du back-end PHP 8 (PDO) et de la base de données MySQL/MariaDB (refuge_db)
 - Création de l'export SQL (sql/refuge_db.sql) contenant la structure des tables et 50 centres fictifs répartis sur 20 communes (plus les alertes initiales)
+- Ajout de la table historique dans refuge_db pour tracer les modifications de centres (auteur, date, ancien/nouvel état et nombre de places)
 - Création de l'API JSON dans /api/ :
   * config.php (connexion PDO et en-têtes JSON)
   * centres.php (récupération des centres avec filtres)
@@ -16,6 +17,8 @@ Avancement du projet :
   * alertes.php (lecture et publication d'alertes)
   * auth.php et auth_guard.php (sessions PHP sécurisées, hachage Argon2id, jeton CSRF et contrôle des rôles)
   * comptes.php (gestion des comptes agents/admin, réservé au rôle admin)
+  * centre_update.php (création et modification d'un centre avec transaction PDO, passage automatique à COMPLET à 0 place et enregistrement dans historique,     réservé aux rôles agent/admin)
+  * historique.php (lecture de l'historique des modifications avec jointure sur centres et utilisateurs, réservé au rôle admin)
 
 Prochaines étapes :
 - Ajout de la table historique et création de api/centre_update.php (mise à jour des centres avec traçabilité)
@@ -39,5 +42,5 @@ Installation et lancement (en local avec XAMPP) :
    - Aller dans l'onglet "Importer".
    - Sélectionner le fichier sql/refuge_db.sql du projet.
    - Cliquer sur "Exécuter" en bas de page.
-   - Vérifier que les tables (utilisateurs, centres, incidents, alertes) apparaissent bien dans refuge_db.
+   - Vérifier que les tables (utilisateurs, centres, incidents, alertes, historique) apparaissent bien dans refuge_db.
 

@@ -25,8 +25,6 @@ Vérifications effectuées :
 - Parcours Secours (secours.html) : authentification admin, carte départementale, déclaration de menace (MENACE), validation des comptes et consultation de l'historique
 
 Prochaines étapes :
-- Ajout des filtres par services (PMR, animaux, restauration), du compteur de résultats et du bouton de copie d'adresse sur citoyen.html
-- Sécurisation du POST de incidents.php via auth_guard.php (si non encore en place)
 - Finalisation des comptes de démonstration / hachages Argon2id dans sql/refuge_db.sql pour le partage en équipe (et suppression de tout script temporaire de génération de hash)
 
 Installation et lancement (en local avec XAMPP) :

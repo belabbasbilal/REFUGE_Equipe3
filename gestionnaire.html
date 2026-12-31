@@ -1,0 +1,374 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>REFUGE — Espace Gestionnaires</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <div class="tricolore"></div>
+  <header>
+    <div class="topbar">
+      <a href="index.html" class="brand"><span>URGENCE FEU</span>REFUGE</a>
+      <nav>
+        <a href="index.html">Accueil</a>
+        <a href="citoyen.html">Espace Citoyens</a>
+        <a href="gestionnaire.html" class="active">Espace Gestionnaires</a>
+        <a href="secours.html">Espace Secours</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container">
+    <h1>Espace Gestionnaires de Centres</h1>
+
+    <section id="auth-gest" class="bloc" style="max-width:440px;">
+      <h2>Authentification / Connexion</h2>
+      <label for="email-gest">Email professionnel</label>
+      <input type="email" id="email-gest" name="email">
+      <label for="mdp-gest">Mot de passe</label>
+      <input type="password" id="mdp-gest" name="password">
+      <button type="button" id="btn-connexion-gest" class="btn btn-bleu">Se connecter</button>
+      <p id="auth-erreur-gest" style="color:#dc2626; margin-top:0.5rem;"></p>
+    </section>
+
+    <section id="dashboard-gest" class="cache">
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem; margin-bottom:1rem;">
+        <p id="info-user-gest" style="font-weight:700; margin:0;"></p>
+        <button type="button" id="btn-deconnexion-gest" class="btn">Déconnexion</button>
+      </div>
+
+      <div class="bloc">
+        <label for="select-centre">Centre géré</label>
+        <select id="select-centre" style="margin-bottom:1rem;"></select>
+
+        <h2>Tableau de bord du centre : <span id="nom-centre"></span></h2>
+        <p style="margin-bottom:0.8rem;">Statut actuel : <span id="statut-centre" class="badge ouvert"></span></p>
+
+        <h3>1. Mettre à jour les places (2 actions max)</h3>
+        <div style="display:flex; align-items:center; gap:0.6rem; flex-wrap:wrap; margin:0.6rem 0 1.2rem;">
+          <button type="button" class="btn" data-delta="-5">- 5</button>
+          <button type="button" class="btn" data-delta="-1">- 1</button>
+          <strong id="compteur-places" style="font-family:monospace; font-size:1.5rem; padding:0 0.75rem;"></strong>
+          <button type="button" class="btn" data-delta="1">+ 1</button>
+          <button type="button" class="btn" data-delta="5">+ 5</button>
+        </div>
+
+        <h3>2. Modifier le statut du centre</h3>
+        <div style="display:flex; gap:0.5rem; flex-wrap:wrap; margin-top:0.5rem;">
+          <button type="button" class="btn btn-vert" data-etat="OUVERT">OUVERT</button>
+          <button type="button" class="btn" data-etat="COMPLET">COMPLET / SATURÉ</button>
+          <button type="button" class="btn btn-rouge" data-etat="FERME">FERMÉ</button>
+          <button type="button" class="btn btn-rouge" data-etat="MENACE">MENACÉ / À ÉVACUER</button>
+        </div>
+        <p id="msg-maj" style="margin-top:0.75rem; font-size:0.88rem; font-weight:700;"></p>
+      </div>
+
+      <div class="bloc">
+        <h2>3. Signaler les besoins du centre</h2>
+        <label for="type-besoin">Type de besoin</label>
+        <select id="type-besoin">
+          <option value="Lits / Couvertures">Lits / Couvertures</option>
+          <option value="Eau potable">Eau potable</option>
+          <option value="Soins médicaux">Soins médicaux</option>
+          <option value="Alerte locale">Alerte locale</option>
+        </select>
+        <label for="detail-besoin">Précisions</label>
+        <input type="text" id="detail-besoin">
+        <button type="button" id="btn-besoin" class="btn btn-bleu">Envoyer le signalement</button>
+        <p id="confirm-besoin" style="margin-top:0.5rem; font-weight:700;"></p>
+      </div>
+    </section>
+  </main>
+
+  <script type="module">
+    const ETATS_VALIDES = ["ouvert", "ferme", "complet", "menace"];
+    let csrfToken = "";
+    let userActif = null;
+    let centres = [];
+    let centreActif = null;
+    let majEnCours = false;
+
+    async function apiFetch(endpoint, options = {}) {
+      const method = (options.method || "GET").toUpperCase();
+      const headers = { ...(options.headers || {}) };
+      const config = {
+        method,
+        credentials: "same-origin",
+        headers
+      };
+
+      if (options.body !== undefined) {
+        headers["Content-Type"] = "application/json";
+        config.body = JSON.stringify(options.body);
+      }
+      if (!["GET", "HEAD", "OPTIONS"].includes(method) && csrfToken) {
+        headers["X-CSRF-Token"] = csrfToken;
+      }
+
+      const res = await fetch(`api/${endpoint}`, config);
+      const text = await res.text();
+      let data = null;
+      try {
+        data = text ? JSON.parse(text) : null;
+      } catch {
+        throw new Error(`Réponse non-JSON de api/${endpoint} (HTTP ${res.status})`);
+      }
+
+      if (!res.ok) {
+        throw new Error(data?.erreur || `Erreur HTTP ${res.status}`);
+      }
+      return data;
+    }
+
+    function afficherMsgMaj(texte, estErreur = false) {
+      const el = document.getElementById("msg-maj");
+      el.textContent = texte;
+      el.style.color = estErreur ? "#dc2626" : "#18753c";
+    }
+
+    function setBoutonsMajDisabled(disabled) {
+      document.querySelectorAll("[data-delta], [data-etat]").forEach(btn => {
+        btn.disabled = disabled;
+      });
+    }
+
+    function remplirSelectCentres() {
+      const select = document.getElementById("select-centre");
+      select.innerHTML = "";
+      centres.forEach(c => {
+        const option = document.createElement("option");
+        option.value = String(c.id);
+        option.textContent = `${c.nom} (${c.commune})`;
+        select.appendChild(option);
+      });
+    }
+
+    function rafraichir() {
+      if (!centreActif) return;
+
+      const places = Number(centreActif.places_dispo ?? 0);
+      const cap = Number(centreActif.capacite_max ?? 0);
+      const etat = String(centreActif.etat || "FERME").toUpperCase();
+      const etatCss = etat.toLowerCase();
+
+      document.getElementById("nom-centre").textContent = centreActif.nom || "Centre sans nom";
+      document.getElementById("compteur-places").textContent = `${places} / ${cap}`;
+
+      const badge = document.getElementById("statut-centre");
+      badge.textContent = etat;
+      badge.className = "badge " + (ETATS_VALIDES.includes(etatCss) ? etatCss : "ferme");
+    }
+
+    async function ouvrirDashboard(user) {
+      userActif = user;
+      const erreurEl = document.getElementById("auth-erreur-gest");
+      erreurEl.textContent = "";
+
+      const data = await apiFetch("centres.php");
+      centres = Array.isArray(data) ? data : [];
+      if (!centres.length) {
+        erreurEl.textContent = "Aucun centre trouvé en base de données.";
+        return;
+      }
+
+      centreActif = centres[0];
+      remplirSelectCentres();
+      document.getElementById("info-user-gest").textContent = `Connecté : ${user.nom} (${user.role})`;
+      document.getElementById("auth-gest").classList.add("cache");
+      document.getElementById("dashboard-gest").classList.remove("cache");
+      afficherMsgMaj("");
+      rafraichir();
+    }
+
+    async function verifierSession() {
+      try {
+        const data = await apiFetch("auth.php");
+        csrfToken = data?.csrf_token || "";
+        if (data?.connecte && data.user && ["agent", "admin"].includes(data.user.role)) {
+          await ouvrirDashboard(data.user);
+        }
+      } catch (err) {
+        console.error("Erreur session :", err);
+        document.getElementById("auth-erreur-gest").textContent = err.message;
+      }
+    }
+
+    async function connexionGest() {
+      const erreurEl = document.getElementById("auth-erreur-gest");
+      const btn = document.getElementById("btn-connexion-gest");
+      const email = document.getElementById("email-gest").value.trim();
+      const motDePasse = document.getElementById("mdp-gest").value;
+
+      erreurEl.textContent = "";
+      if (!email || !motDePasse) {
+        erreurEl.textContent = "Email et mot de passe requis.";
+        return;
+      }
+
+      btn.disabled = true;
+      try {
+        const data = await apiFetch("auth.php", {
+          method: "POST",
+          body: { action: "login", email, mot_de_passe: motDePasse }
+        });
+        csrfToken = data?.csrf_token || csrfToken;
+        document.getElementById("mdp-gest").value = "";
+
+        if (!["agent", "admin"].includes(data.user?.role)) {
+          erreurEl.textContent = "Rôle insuffisant pour accéder à l'espace gestionnaire.";
+          return;
+        }
+        await ouvrirDashboard(data.user);
+      } catch (err) {
+        erreurEl.textContent = err.message;
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    async function deconnexion() {
+      try {
+        await apiFetch("auth.php", {
+          method: "POST",
+          body: { action: "logout" }
+        });
+      } catch (err) {
+        console.error("Erreur logout :", err);
+      }
+      userActif = null;
+      csrfToken = "";
+      document.getElementById("dashboard-gest").classList.add("cache");
+      document.getElementById("auth-gest").classList.remove("cache");
+      document.getElementById("auth-erreur-gest").textContent = "";
+      await verifierSession();
+    }
+
+    async function majPlaces(delta) {
+      if (!centreActif || majEnCours) return;
+      const cap = Number(centreActif.capacite_max ?? 0);
+      const places = Number(centreActif.places_dispo ?? 0);
+      const nouvellesPlaces = Math.max(0, Math.min(cap, places + delta));
+
+      majEnCours = true;
+      setBoutonsMajDisabled(true);
+      try {
+        const res = await apiFetch("centre_update.php", {
+          method: "POST",
+          body: { id: Number(centreActif.id), places_dispo: nouvellesPlaces }
+        });
+        centreActif.places_dispo = res.places_dispo;
+        centreActif.etat = res.etat;
+        rafraichir();
+
+        if (res.etat === "COMPLET" && res.places_dispo > 0) {
+          afficherMsgMaj("Places enregistrées. Clique sur OUVERT si le centre rouvre.");
+        } else {
+          afficherMsgMaj(`Places mises à jour en base : ${res.places_dispo} / ${cap}.`);
+        }
+      } catch (err) {
+        afficherMsgMaj("Erreur : " + err.message, true);
+      } finally {
+        majEnCours = false;
+        setBoutonsMajDisabled(false);
+      }
+    }
+
+    async function majStatut(nouveau) {
+      if (!centreActif || majEnCours) return;
+
+      majEnCours = true;
+      setBoutonsMajDisabled(true);
+      try {
+        const res = await apiFetch("centre_update.php", {
+          method: "POST",
+          body: { id: Number(centreActif.id), etat: nouveau }
+        });
+        centreActif.places_dispo = res.places_dispo;
+        centreActif.etat = res.etat;
+        rafraichir();
+
+        if (nouveau === "OUVERT" && res.etat === "COMPLET") {
+          afficherMsgMaj("Aucune place libre : le serveur maintient le centre en COMPLET.");
+        } else {
+          afficherMsgMaj(`Statut enregistré en base : ${res.etat}.`);
+        }
+      } catch (err) {
+        afficherMsgMaj("Erreur : " + err.message, true);
+      } finally {
+        majEnCours = false;
+        setBoutonsMajDisabled(false);
+      }
+    }
+
+    async function envoyerBesoin() {
+      if (!centreActif) return;
+      const type = document.getElementById("type-besoin").value;
+      const detailInput = document.getElementById("detail-besoin");
+      const confirmEl = document.getElementById("confirm-besoin");
+      const btn = document.getElementById("btn-besoin");
+      const txt = detailInput.value.trim();
+
+      if (!txt) {
+        confirmEl.style.color = "#dc2626";
+        confirmEl.textContent = "Ajoute une précision avant d'envoyer.";
+        return;
+      }
+
+      const typeAlerte = type === "Alerte locale" ? "alerte" : "information";
+      const origine = `${centreActif.nom} (${userActif?.nom || "Gestionnaire"})`;
+
+      btn.disabled = true;
+      try {
+        const res = await apiFetch("alertes.php", {
+          method: "POST",
+          body: {
+            type_alerte: typeAlerte,
+            origine,
+            commune: centreActif.commune || null,
+            message: `[${type}] ${txt}`
+          }
+        });
+        confirmEl.style.color = "#18753c";
+        confirmEl.textContent = `Signalement enregistré (#${res.id}) et visible dans les alertes.`;
+        detailInput.value = "";
+      } catch (err) {
+        confirmEl.style.color = "#dc2626";
+        confirmEl.textContent = "Erreur : " + err.message;
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    document.getElementById("btn-connexion-gest").addEventListener("click", connexionGest);
+    document.getElementById("email-gest").addEventListener("keydown", (e) => {
+      if (e.key === "Enter") connexionGest();
+    });
+    document.getElementById("mdp-gest").addEventListener("keydown", (e) => {
+      if (e.key === "Enter") connexionGest();
+    });
+    document.getElementById("btn-deconnexion-gest").addEventListener("click", deconnexion);
+
+    document.getElementById("select-centre").addEventListener("change", (e) => {
+      const id = Number(e.target.value);
+      centreActif = centres.find(c => Number(c.id) === id) || null;
+      afficherMsgMaj("");
+      document.getElementById("confirm-besoin").textContent = "";
+      rafraichir();
+    });
+
+    document.querySelectorAll("[data-delta]").forEach(btn => {
+      btn.addEventListener("click", () => majPlaces(Number(btn.dataset.delta)));
+    });
+
+    document.querySelectorAll("[data-etat]").forEach(btn => {
+      btn.addEventListener("click", () => majStatut(btn.dataset.etat));
+    });
+
+    document.getElementById("btn-besoin").addEventListener("click", envoyerBesoin);
+
+    verifierSession();
+  </script>
+</body>
+</html>

@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>REFUGE — Portail d'orientation d'urgence</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <div class="tricolore"></div>
+  <header>
+    <div class="topbar">
+      <a href="index.html" class="brand"><span>URGENCE FEU</span>REFUGE</a>
+      <nav>
+        <a href="index.html" class="active">Accueil</a>
+        <a href="citoyen.html">Espace Citoyens</a>
+        <a href="gestionnaire.html">Espace Gestionnaires</a>
+        <a href="secours.html">Espace Secours</a>
+      </nav>
+    </div>
+  </header>
+
+  <div id="bandeau-alerte" class="bandeau-alerte" style="display:none;"></div>
+
+  <main class="container">
+    <h1>Portail d'orientation face aux incendies</h1>
+    <p>Dispositif d'information en temps réel sur les structures d'hébergement d'urgence.</p>
+
+    <div class="layout-accueil">
+      <!-- Colonne principale -->
+      <div>
+        <section class="bloc bloc-urgence">
+          <span class="badge ouvert">Accès libre sans compte</span>
+          <h2 style="margin-top:0.5rem;">Espace Citoyens / Sinistrés — Trouver un abri</h2>
+          <p style="margin-bottom:0.85rem;">Consultez immédiatement les centres ouverts hors zone de danger autour de votre position.</p>
+
+          <form action="citoyen.html" method="get" style="display:flex; gap:0.5rem; flex-wrap:wrap;">
+            <input type="text" name="q" placeholder="Ex : Marseille, Nice, Toulon, Bordeaux..." style="flex:1; margin-bottom:0;">
+            <button type="submit" class="btn btn-bleu">Rechercher un centre</button>
+          </form>
+        </section>
+
+        <section class="bloc">
+          <h2>Consignes officielles et fermetures de centres</h2>
+          <div id="liste-alertes"></div>
+        </section>
+      </div>
+
+      <!-- Colonne accès professionnels -->
+      <aside class="bloc">
+        <h2>Accès professionnels habilités</h2>
+        <p style="font-size:0.88rem; margin-bottom:0.5rem;">Espaces réservés aux agents des communes, gestionnaires de centres et services de l'État.</p>
+
+        <div class="ligne-acces">
+          <span class="badge sature">Compte validé requis</span>
+          <h3 style="font-size:1rem; margin:0.4rem 0;">Espace Gestionnaires de Centres</h3>
+          <p style="font-size:0.88rem; margin-bottom:0.65rem;">Mise à jour des places libres, statut du centre et signalement des besoins matériels.</p>
+          <a href="gestionnaire.html" class="btn">Connexion Gestionnaire</a>
+        </div>
+
+        <div class="ligne-acces">
+          <span class="badge menace">Autorités &amp; SDIS</span>
+          <h3 style="font-size:1rem; margin:0.4rem 0;">Espace Secours / Préfecture</h3>
+          <p style="font-size:0.88rem; margin-bottom:0.65rem;">Supervision départementale, déclaration de zone menacée et validation des comptes.</p>
+          <a href="secours.html" class="btn btn-rouge">Connexion Secours</a>
+        </div>
+      </aside>
+    </div>
+  </main>
+
+  <footer>
+    <div class="footer-inner">
+      <span>Équipe 3 : BELABBAS Bilal (G1), BOUHRAMECH Amine (G3-1), BRAGA Paulo (G3-1), CHANGA Amir (G1), HAMANI Anas (G4-2)</span>
+    </div>
+  </footer>
+
+  <script type="module">
+    import { apiRequest } from "./js/api.js";
+
+    function esc(val) {
+      return String(val ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+    }
+
+    function extraireListe(data, cle) {
+      if (Array.isArray(data)) return data;
+      return data?.[cle] || data?.data || [];
+    }
+
+    function mettreAJourBandeau(incidents, alertes) {
+      const bandeau = document.getElementById("bandeau-alerte");
+      const incidentActif = incidents.find(i => String(i.etat || "").toLowerCase() === "actif");
+
+      if (incidentActif) {
+        const commune = incidentActif.commune ? ` (${incidentActif.commune})` : "";
+        bandeau.textContent = `ALERTE EN COURS : ${incidentActif.titre || "Incident actif"}${commune} — Vérifiez les centres disponibles avant de prendre la route.`;
+        bandeau.style.display = "";
+        return;
+      }
+
+      const alerteUrgente = alertes.find(a => String(a.type_alerte || "").toLowerCase() === "alerte");
+      if (alerteUrgente) {
+        const commune = alerteUrgente.commune ? ` (${alerteUrgente.commune})` : "";
+        bandeau.textContent = `ALERTE EN COURS${commune} : ${alerteUrgente.message}`;
+        bandeau.style.display = "";
+        return;
+      }
+
+      bandeau.style.display = "none";
+    }
+
+    function afficherAlertes(alertes) {
+      const box = document.getElementById("liste-alertes");
+      if (!alertes.length) {
+        box.innerHTML = "<p>Aucune consigne ou alerte publiée pour le moment.</p>";
+        return;
+      }
+
+      box.innerHTML = alertes.map(a => {
+        const type = String(a.type_alerte || "information").toLowerCase();
+        const badgeClass =
+          type === "alerte" ? "menace" :
+          type === "information" ? "ouvert" :
+          "sature";
+        const titre = [a.origine || "Officiel", a.commune].filter(Boolean).join(" — ");
+        const dateTexte = a.publie_le ? `Publié le ${esc(a.publie_le)}` : "Date non renseignée";
+
+        return `
+          <div style="padding:0.75rem 0; border-bottom:1px solid #111827;">
+            <span class="badge ${badgeClass}">${esc(type.toUpperCase())}</span>
+            <strong style="display:block; margin:0.35rem 0;">${esc(titre)}</strong>
+            <p style="font-size:0.9rem; margin-bottom:0.25rem;">${esc(a.message)}</p>
+            <small style="font-family:monospace;">${dateTexte}</small>
+          </div>
+        `;
+      }).join("");
+    }
+
+    async function chargerAccueil() {
+      const box = document.getElementById("liste-alertes");
+      const [resAlertes, resIncidents] = await Promise.allSettled([
+        apiRequest("alertes.php"),
+        apiRequest("incidents.php")
+      ]);
+
+      const alertes = resAlertes.status === "fulfilled" ? extraireListe(resAlertes.value, "alertes") : [];
+      const incidents = resIncidents.status === "fulfilled" ? extraireListe(resIncidents.value, "incidents") : [];
+
+      if (resAlertes.status === "fulfilled") {
+        afficherAlertes(alertes);
+      } else {
+        console.error("Erreur alertes.php :", resAlertes.reason);
+        box.innerHTML = `<p style="color:#dc2626;">Impossible de charger les alertes : ${esc(resAlertes.reason?.message)}</p>`;
+      }
+
+      if (resIncidents.status !== "fulfilled") {
+        console.error("Erreur incidents.php :", resIncidents.reason);
+      }
+
+      mettreAJourBandeau(incidents, alertes);
+    }
+
+    chargerAccueil();
+  </script>
+</body>
+</html>

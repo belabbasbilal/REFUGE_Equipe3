@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>REFUGE — Espace Citoyens</title>
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+</head>
+<body>
+  <div class="tricolore"></div>
+  <header>
+    <div class="topbar">
+      <a href="index.html" class="brand"><span>URGENCE FEU</span>REFUGE</a>
+      <nav>
+        <a href="index.html">Accueil</a>
+        <a href="citoyen.html" class="active">Espace Citoyens</a>
+        <a href="gestionnaire.html">Espace Gestionnaires</a>
+        <a href="secours.html">Espace Secours</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container">
+    <h1>Espace Citoyens — Centres d'accueil sûrs et disponibles</h1>
+    <p style="margin-bottom:1rem;">Les centres saturés, fermés ou menacés sont masqués automatiquement. Aucune donnée GPS n'est conservée (RGPD).</p>
+
+    <div class="bloc">
+      <h2>Rechercher un centre proche</h2>
+      <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
+        <input type="text" id="recherche" placeholder="Ex : Marseille, Nice, Toulon, Bordeaux..." style="flex:1; margin-bottom:0;">
+        <button type="button" id="btn-gps" class="btn btn-bleu">Géolocalisation GPS</button>
+      </div>
+      <p id="msg-gps" style="font-size:0.85rem; margin-top:0.5rem; font-weight:700;"></p>
+    </div>
+
+    <div id="map"></div>
+
+    <h2>État des centres disponibles</h2>
+    <div id="grille-centres" class="grille-2"></div>
+
+    <div class="bloc" style="margin-top:1.5rem;">
+      <h2>Consignes et alertes (fermetures et infos officielles)</h2>
+      <div id="consignes-citoyen"></div>
+    </div>
+  </main>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script type="module">
+    import { getCentres, apiRequest } from "./js/api.js";
+
+    const map = L.map("map").setView([46.6, 2.5], 6);
+    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      attribution: "&copy; OpenStreetMap"
+    }).addTo(map);
+
+    const calqueCentres = L.layerGroup().addTo(map);
+    const calqueIncidents = L.layerGroup().addTo(map);
+    let marqueurGPS = null;
+    let centres = [];
+
+    function esc(val) {
+      return String(val ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+    }
+
+    function extraireListe(data, cle) {
+      if (Array.isArray(data)) return data;
+      return data?.[cle] || data?.data || [];
+    }
+
+    function formaterServices(c) {
+      const services = [];
+      if (Number(c.pmr) === 1) services.push("PMR");
+      if (Number(c.animaux) === 1) services.push("Animaux");
+      if (Number(c.sanitaires) === 1) services.push("Sanitaires");
+      if (Number(c.restauration) === 1) services.push("Restauration");
+      return services.length ? services.join(" • ") : "Aucun service renseigné";
+    }
+
+    function formaterAdresse(c) {
+      const ville = [c.code_postal, c.commune].filter(Boolean).join(" ");
+      return [c.adresse, ville].filter(Boolean).join(", ");
+    }
+
+    function afficherCentres() {
+      const filtre = document.getElementById("recherche").value.trim().toLowerCase();
+      const grille = document.getElementById("grille-centres");
+      calqueCentres.clearLayers();
+
+      const visibles = centres.filter(c => {
+        const etat = String(c.etat || "").toUpperCase();
+        if (etat !== "OUVERT") return false;
+        if (!filtre) return true;
+        return (
+          String(c.commune || "").toLowerCase().includes(filtre) ||
+          String(c.nom || "").toLowerCase().includes(filtre) ||
+          String(c.code_postal || "").toLowerCase().includes(filtre)
+        );
+      });
+
+      if (!visibles.length) {
+        grille.innerHTML = "<p>Aucun centre ouvert ne correspond à cette recherche.</p>";
+        return;
+      }
+
+      grille.innerHTML = visibles.map(c => {
+        const lat = Number(c.latitude);
+        const lng = Number(c.longitude);
+        const places = c.places_dispo ?? 0;
+        const cap = c.capacite_max ?? 0;
+        const etat = String(c.etat || "OUVERT").toUpperCase();
+        const coordsOk = Number.isFinite(lat) && Number.isFinite(lng);
+
+        if (coordsOk) {
+          L.marker([lat, lng])
+            .addTo(calqueCentres)
+            .bindPopup(`<strong>${esc(c.nom)}</strong><br>${places} places libres`);
+        }
+
+        const boutonItineraire = coordsOk
+          ? `<a class="btn btn-bleu" target="_blank" rel="noopener noreferrer" href="https://www.openstreetmap.org/directions?to=${lat},${lng}">Rejoindre le centre (Itinéraire)</a>`
+          : "";
+
+        return `
+          <div class="bloc">
+            <div style="display:flex; justify-content:space-between; align-items:center;">
+              <span class="badge ouvert">${esc(etat)}</span>
+              <strong style="font-family:monospace; font-size:1.1rem;">${places} / ${cap} places</strong>
+            </div>
+            <h3 style="margin:0.5rem 0 0.2rem;">${esc(c.nom)}</h3>
+            <p style="font-size:0.88rem; margin-bottom:0.4rem;">${esc(formaterAdresse(c))}</p>
+            <p style="font-size:0.85rem; font-weight:700; margin-bottom:0.4rem;">${esc(formaterServices(c))}</p>
+            <p style="font-family:monospace; font-size:0.8rem; margin-bottom:0.8rem;">Dernière mise à jour : ${esc(c.maj_le || "non renseignée")}</p>
+            ${boutonItineraire}
+          </div>
+        `;
+      }).join("");
+    }
+
+    function afficherAlertes(alertes) {
+      const consignes = document.getElementById("consignes-citoyen");
+      if (!alertes.length) {
+        consignes.innerHTML = "<p>Aucune alerte ou consigne publiée pour le moment.</p>";
+        return;
+      }
+
+      consignes.innerHTML = alertes.map(a => {
+        const date = a.publie_le ? `[${esc(a.publie_le)}] ` : "";
+        const type = esc(String(a.type_alerte || "info").toUpperCase());
+        const commune = a.commune ? ` — ${esc(a.commune)}` : "";
+        const origine = a.origine ? ` (${esc(a.origine)})` : "";
+        return `<p style="padding:0.5rem 0; border-bottom:1px solid #111827;"><strong>${date}${type}${commune}${origine} :</strong> ${esc(a.message)}</p>`;
+      }).join("");
+    }
+
+    function afficherIncidents(incidents) {
+      calqueIncidents.clearLayers();
+      incidents.forEach(i => {
+        if (String(i.etat || "").toLowerCase() !== "actif") return;
+        const lat = Number(i.latitude);
+        const lng = Number(i.longitude);
+        if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
+
+        const rayon = Number(i.rayon_m) || 1000;
+        L.circle([lat, lng], {
+          color: "#e1000f",
+          fillColor: "#e1000f",
+          fillOpacity: 0.25,
+          radius: rayon
+        })
+          .addTo(calqueIncidents)
+          .bindPopup(`<strong>${esc(i.titre)}</strong><br>${esc(i.commune)} — niveau ${esc(i.niveau)}`);
+      });
+    }
+
+    function utiliserGPS() {
+      const msg = document.getElementById("msg-gps");
+      if (!navigator.geolocation) {
+        msg.textContent = "GPS non disponible sur ce navigateur.";
+        return;
+      }
+      if (!confirm("RGPD : Autorisez-vous l'accès ponctuel à votre position GPS ? Elle ne sera pas enregistrée.")) return;
+
+      navigator.geolocation.getCurrentPosition(
+        pos => {
+          const lat = pos.coords.latitude;
+          const lng = pos.coords.longitude;
+          map.setView([lat, lng], 11);
+          if (marqueurGPS) map.removeLayer(marqueurGPS);
+          marqueurGPS = L.marker([lat, lng]).addTo(map).bindPopup("Votre position").openPopup();
+          msg.textContent = "Carte centrée sur votre position.";
+        },
+        () => {
+          msg.textContent = "Impossible d'obtenir votre position GPS.";
+        }
+      );
+    }
+
+    async function chargerDonnees() {
+      const grille = document.getElementById("grille-centres");
+      const consignes = document.getElementById("consignes-citoyen");
+
+      const [resCentres, resAlertes, resIncidents] = await Promise.allSettled([
+        getCentres(),
+        apiRequest("alertes.php"),
+        apiRequest("incidents.php")
+      ]);
+
+      if (resCentres.status === "fulfilled") {
+        centres = extraireListe(resCentres.value, "centres");
+        afficherCentres();
+      } else {
+        console.error("Erreur centres.php :", resCentres.reason);
+        grille.innerHTML = `<p style="color:#dc2626;">Impossible de charger les centres : ${esc(resCentres.reason?.message)}</p>`;
+      }
+
+      if (resAlertes.status === "fulfilled") {
+        afficherAlertes(extraireListe(resAlertes.value, "alertes"));
+      } else {
+        console.error("Erreur alertes.php :", resAlertes.reason);
+        consignes.innerHTML = `<p style="color:#dc2626;">Impossible de charger les alertes : ${esc(resAlertes.reason?.message)}</p>`;
+      }
+
+      if (resIncidents.status === "fulfilled") {
+        afficherIncidents(extraireListe(resIncidents.value, "incidents"));
+      } else {
+        console.error("Erreur incidents.php :", resIncidents.reason);
+      }
+    }
+
+    const paramVille = new URLSearchParams(window.location.search).get("q");
+    if (paramVille) {
+      document.getElementById("recherche").value = paramVille;
+    }
+
+    document.getElementById("recherche").addEventListener("input", afficherCentres);
+    document.getElementById("btn-gps").addEventListener("click", utiliserGPS);
+
+    chargerDonnees();
+  </script>
+</body>
+</html>

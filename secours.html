@@ -1,0 +1,411 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>REFUGE — Espace Secours</title>
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+</head>
+<body>
+  <div class="tricolore"></div>
+  <header>
+    <div class="topbar">
+      <a href="index.html" class="brand"><span>URGENCE FEU</span>REFUGE</a>
+      <nav>
+        <a href="index.html">Accueil</a>
+        <a href="citoyen.html">Espace Citoyens</a>
+        <a href="gestionnaire.html">Espace Gestionnaires</a>
+        <a href="secours.html" class="active">Espace Secours</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container">
+    <h1>Espace Secours / Préfecture</h1>
+
+    <section id="auth-secours" class="bloc" style="max-width:440px;">
+      <h2>Authentification / Connexion Autorité</h2>
+      <label for="email-secours">Identifiant SDIS / Préfecture</label>
+      <input type="email" id="email-secours" name="email">
+      <label for="mdp-secours">Mot de passe</label>
+      <input type="password" id="mdp-secours" name="password">
+      <button type="button" id="btn-connexion" class="btn btn-rouge">Accéder au poste de commandement</button>
+      <p id="auth-erreur" style="color:#dc2626; margin-top:0.5rem;"></p>
+      <button type="button" id="btn-logout-badrole" class="btn cache" style="margin-top:0.5rem;">Se déconnecter du compte actuel</button>
+    </section>
+
+    <section id="pc-secours" class="cache">
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem; margin-bottom:1rem;">
+        <p id="info-user-secours" style="font-weight:700; margin:0;"></p>
+        <button type="button" id="btn-deconnexion" class="btn">Déconnexion</button>
+      </div>
+
+      <div class="bloc">
+        <h2>1. Visualiser la carte des centres (vue départementale)</h2>
+        <div id="map"></div>
+      </div>
+
+      <div class="bloc">
+        <h2>2. Signaler un centre menacé (retrait immédiat côté citoyen)</h2>
+        <table>
+          <thead>
+            <tr>
+              <th>Centre</th>
+              <th>Places</th>
+              <th>Statut</th>
+              <th>Action</th>
+            </tr>
+          </thead>
+          <tbody id="table-centres"></tbody>
+        </table>
+      </div>
+
+      <div class="grille-2">
+        <div class="bloc">
+          <h2>3. Valider les comptes gestionnaires</h2>
+          <div id="liste-comptes"></div>
+        </div>
+
+        <div class="bloc">
+          <h2>4. Suivre l'évolution des capacités</h2>
+          <table>
+            <thead>
+              <tr>
+                <th>Date / Heure</th>
+                <th>Centre</th>
+                <th>Modification</th>
+              </tr>
+            </thead>
+            <tbody id="table-historique"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script type="module">
+    let csrfToken = "";
+    let userActif = null;
+    let mapSecours = null;
+    let calqueCentres = null;
+    let centresSecours = [];
+
+    const ETATS_VALIDES = ["ouvert", "ferme", "complet", "menace"];
+
+    function esc(val) {
+      return String(val ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+    }
+
+    async function apiFetch(endpoint, options = {}) {
+      const method = (options.method || "GET").toUpperCase();
+      const headers = { ...(options.headers || {}) };
+      const config = {
+        method,
+        credentials: "same-origin",
+        headers
+      };
+
+      if (options.body !== undefined) {
+        headers["Content-Type"] = "application/json";
+        config.body = JSON.stringify(options.body);
+      }
+      if (!["GET", "HEAD", "OPTIONS"].includes(method) && csrfToken) {
+        headers["X-CSRF-Token"] = csrfToken;
+      }
+
+      const res = await fetch(`api/${endpoint}`, config);
+      const text = await res.text();
+      let data = null;
+      try {
+        data = text ? JSON.parse(text) : null;
+      } catch {
+        throw new Error(`Réponse non-JSON de api/${endpoint} (HTTP ${res.status})`);
+      }
+
+      if (!res.ok) {
+        throw new Error(data?.erreur || `Erreur HTTP ${res.status}`);
+      }
+      return data;
+    }
+
+    function initialiserCarte() {
+      if (mapSecours) return;
+      mapSecours = L.map("map").setView([46.6, 2.5], 6);
+      L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+        attribution: "&copy; OpenStreetMap"
+      }).addTo(mapSecours);
+      calqueCentres = L.layerGroup().addTo(mapSecours);
+    }
+
+    function afficherCentres() {
+      if (calqueCentres) {
+        calqueCentres.clearLayers();
+        centresSecours.forEach(c => {
+          const lat = Number(c.latitude);
+          const lng = Number(c.longitude);
+          if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
+
+          const etat = String(c.etat || "FERME").toUpperCase();
+          const places = c.places_dispo ?? 0;
+          const cap = c.capacite_max ?? 0;
+
+          L.marker([lat, lng])
+            .addTo(calqueCentres)
+            .bindPopup(`<strong>${esc(c.nom)}</strong> — ${esc(etat)} (${places}/${cap})`);
+        });
+      }
+
+      const tbody = document.getElementById("table-centres");
+      if (!centresSecours.length) {
+        tbody.innerHTML = '<tr><td colspan="4">Aucun centre trouvé en base.</td></tr>';
+        return;
+      }
+
+      tbody.innerHTML = centresSecours.map(c => {
+        const etat = String(c.etat || "FERME").toUpperCase();
+        const etatCss = etat.toLowerCase();
+        const badgeClass = ETATS_VALIDES.includes(etatCss) ? etatCss : "ferme";
+        const places = c.places_dispo ?? 0;
+        const cap = c.capacite_max ?? 0;
+        const estMenace = etat === "MENACE";
+
+        return `
+          <tr>
+            <td><strong>${esc(c.nom)}</strong> (${esc(c.commune)})</td>
+            <td>${places} / ${cap}</td>
+            <td><span class="badge ${badgeClass}">${esc(etat)}</span></td>
+            <td>
+              <button type="button" class="btn btn-rouge" data-menace-id="${Number(c.id)}" ${estMenace ? "disabled" : ""}>
+                ${estMenace ? "Déjà MENACÉ" : "Déclarer MENACÉ"}
+              </button>
+            </td>
+          </tr>
+        `;
+      }).join("");
+    }
+
+    function afficherComptes(comptes) {
+      const div = document.getElementById("liste-comptes");
+      if (!comptes.length) {
+        div.innerHTML = "<p>Aucun compte en attente de validation.</p>";
+        return;
+      }
+
+      div.innerHTML = comptes.map(u => {
+        const structure = u.structure_nom || u.email || "Structure non renseignée";
+        return `
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:0.5rem; padding:0.5rem 0; border-bottom:1px solid #111827;">
+            <div>
+              <strong>${esc(u.nom)}</strong><br>
+              <small>${esc(structure)}</small>
+            </div>
+            <button type="button" class="btn btn-vert" data-valider-id="${Number(u.id)}">Valider</button>
+          </div>
+        `;
+      }).join("");
+    }
+
+    function afficherHistorique(lignes) {
+      const tbody = document.getElementById("table-historique");
+      if (!lignes.length) {
+        tbody.innerHTML = '<tr><td colspan="3">Aucune modification enregistrée.</td></tr>';
+        return;
+      }
+
+      tbody.innerHTML = lignes.map(h => {
+        const auteur = h.auteur ? `<br><small>Par ${esc(h.auteur)}</small>` : "";
+        return `
+          <tr>
+            <td>${esc(h.date)}</td>
+            <td>${esc(h.centre)}</td>
+            <td>${esc(h.detail)}${auteur}</td>
+          </tr>
+        `;
+      }).join("");
+    }
+
+    async function chargerCentres() {
+      const data = await apiFetch("centres.php");
+      centresSecours = Array.isArray(data) ? data : [];
+      afficherCentres();
+    }
+
+    async function chargerComptes() {
+      const div = document.getElementById("liste-comptes");
+      try {
+        const data = await apiFetch("comptes.php?statut=en_attente");
+        afficherComptes(Array.isArray(data) ? data : []);
+      } catch (err) {
+        console.error("Erreur comptes.php :", err);
+        div.innerHTML = `<p style="color:#dc2626;">Erreur comptes : ${esc(err.message)}</p>`;
+      }
+    }
+
+    async function chargerHistorique() {
+      const tbody = document.getElementById("table-historique");
+      try {
+        const data = await apiFetch("historique.php");
+        afficherHistorique(Array.isArray(data) ? data : []);
+      } catch (err) {
+        console.error("Erreur historique.php :", err);
+        tbody.innerHTML = `<tr><td colspan="3" style="color:#dc2626;">Erreur historique : ${esc(err.message)}</td></tr>`;
+      }
+    }
+
+    async function ouvrirPC(user) {
+      userActif = user;
+      document.getElementById("auth-erreur").textContent = "";
+      document.getElementById("btn-logout-badrole").classList.add("cache");
+      document.getElementById("info-user-secours").textContent = `Connecté : ${user.nom} (${user.role})`;
+      document.getElementById("auth-secours").classList.add("cache");
+      document.getElementById("pc-secours").classList.remove("cache");
+
+      initialiserCarte();
+      await Promise.allSettled([
+        chargerCentres().catch(err => {
+          console.error("Erreur centres.php :", err);
+          document.getElementById("table-centres").innerHTML =
+            `<tr><td colspan="4" style="color:#dc2626;">Erreur centres : ${esc(err.message)}</td></tr>`;
+        }),
+        chargerComptes(),
+        chargerHistorique()
+      ]);
+      setTimeout(() => mapSecours.invalidateSize(), 100);
+    }
+
+    function afficherMauvaisRole(user) {
+      document.getElementById("auth-erreur").textContent =
+        `Connecté en tant que ${user.nom} (${user.role}). Cet espace est réservé aux comptes admin (Secours / Préfecture).`;
+      document.getElementById("btn-logout-badrole").classList.remove("cache");
+    }
+
+    async function verifierSession() {
+      try {
+        const data = await apiFetch("auth.php");
+        csrfToken = data?.csrf_token || "";
+        if (data?.connecte && data.user) {
+          if (data.user.role === "admin") {
+            await ouvrirPC(data.user);
+          } else {
+            afficherMauvaisRole(data.user);
+          }
+        }
+      } catch (err) {
+        console.error("Erreur session :", err);
+        document.getElementById("auth-erreur").textContent = err.message;
+      }
+    }
+
+    async function connexionSecours() {
+      const erreurEl = document.getElementById("auth-erreur");
+      const btn = document.getElementById("btn-connexion");
+      const email = document.getElementById("email-secours").value.trim();
+      const motDePasse = document.getElementById("mdp-secours").value;
+
+      erreurEl.textContent = "";
+      if (!email || !motDePasse) {
+        erreurEl.textContent = "Email et mot de passe requis.";
+        return;
+      }
+
+      btn.disabled = true;
+      try {
+        const data = await apiFetch("auth.php", {
+          method: "POST",
+          body: { action: "login", email, mot_de_passe: motDePasse }
+        });
+        csrfToken = data?.csrf_token || csrfToken;
+        document.getElementById("mdp-secours").value = "";
+
+        if (data.user?.role !== "admin") {
+          afficherMauvaisRole(data.user);
+          return;
+        }
+        await ouvrirPC(data.user);
+      } catch (err) {
+        erreurEl.textContent = err.message;
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    async function deconnexion() {
+      try {
+        await apiFetch("auth.php", {
+          method: "POST",
+          body: { action: "logout" }
+        });
+      } catch (err) {
+        console.error("Erreur logout :", err);
+      }
+      userActif = null;
+      csrfToken = "";
+      document.getElementById("pc-secours").classList.add("cache");
+      document.getElementById("auth-secours").classList.remove("cache");
+      document.getElementById("auth-erreur").textContent = "";
+      document.getElementById("btn-logout-badrole").classList.add("cache");
+      await verifierSession();
+    }
+
+    async function signalerMenace(id, btn) {
+      if (!confirm("Déclarer ce centre MENACÉ ? Il sera retiré côté citoyen.")) return;
+      btn.disabled = true;
+      try {
+        await apiFetch("centre_update.php", {
+          method: "POST",
+          body: { id, etat: "MENACE" }
+        });
+        await Promise.allSettled([chargerCentres(), chargerHistorique()]);
+      } catch (err) {
+        alert("Erreur : " + err.message);
+        btn.disabled = false;
+      }
+    }
+
+    async function validerCompte(id, btn) {
+      btn.disabled = true;
+      try {
+        await apiFetch("comptes.php", {
+          method: "POST",
+          body: { action: "statut", id, statut: "actif" }
+        });
+        await chargerComptes();
+      } catch (err) {
+        alert("Erreur : " + err.message);
+        btn.disabled = false;
+      }
+    }
+
+    document.getElementById("btn-connexion").addEventListener("click", connexionSecours);
+    document.getElementById("email-secours").addEventListener("keydown", (e) => {
+      if (e.key === "Enter") connexionSecours();
+    });
+    document.getElementById("mdp-secours").addEventListener("keydown", (e) => {
+      if (e.key === "Enter") connexionSecours();
+    });
+    document.getElementById("btn-deconnexion").addEventListener("click", deconnexion);
+    document.getElementById("btn-logout-badrole").addEventListener("click", deconnexion);
+
+    document.getElementById("table-centres").addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-menace-id]");
+      if (!btn || btn.disabled) return;
+      signalerMenace(Number(btn.dataset.menaceId), btn);
+    });
+
+    document.getElementById("liste-comptes").addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-valider-id]");
+      if (!btn || btn.disabled) return;
+      validerCompte(Number(btn.dataset.validerId), btn);
+    });
+
+    verifierSession();
+  </script>
+</body>
+</html>

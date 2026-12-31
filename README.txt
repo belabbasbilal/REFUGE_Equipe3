@@ -52,3 +52,7 @@ Installation et lancement (en local avec XAMPP) :
 5. Accéder à l'application
   - Ouvrir http://localhost/REFUGE_Equipe3/ (pas en file://).
 
+6. Comptes de test (démonstration locale)
+  - Compte Admin (Espace Secours) : admin@refuge-eq3.fr / 1234
+  - Compte Gestionnaire (Espace Gestionnaires) : gest@refuge-eq3.fr / 1234
+

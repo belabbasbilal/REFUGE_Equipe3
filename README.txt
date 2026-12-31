@@ -5,6 +5,8 @@ Application REFUGE — Développement back-end et API
 Avancement du projet :
 - Schéma de l'application et arborescence fonctionnelle (Accueil, Espace Citoyens, Espace Gestionnaires, Espace Secours)
 - Interfaces responsives mobile-first à contrastes élevés (HTML5 / CSS3)
+- Correction CSS (css/style.css) : correction du reset universel (*) et de la fermeture de la media query @media (max-width: 820px) avant footer
+- Enrichissement de l'Espace Citoyens (citoyen.html) : ajout des filtres par services (PMR, animaux, restauration), du bouton Réinitialiser, du compteur de résultats en direct et du bouton Copier l'adresse (avec fallback presse-papiers)
 - Intégration de la cartographie interactive Leaflet / OpenStreetMap
 - Mise en place du back-end PHP 8 (PDO) et de la base de données MySQL/MariaDB (refuge_db)
 - Création de l'export SQL (sql/refuge_db.sql) contenant la structure des tables, 50 centres fictifs répartis sur 20 communes, les alertes initiales et la table historique (auteur, date, ancien/nouvel état, places)
@@ -12,7 +14,7 @@ Avancement du projet :
 - Création de l'API JSON dans /api/ :
   - config.php (connexion PDO et en-têtes JSON)
   - centres.php (récupération des centres avec filtres commune et exclure_fermes)
-  - incidents.php (lecture et création d'incidents avec contrôle anti-doublon)
+  - incidents.php (lecture publique et création d'incidents en POST protégée via auth_guard.php, avec contrôle anti-doublon)
   - alertes.php (lecture publique des alertes et publication protégée en POST via auth_guard.php)
   - auth.php et auth_guard.php (sessions PHP sécurisées, hachage Argon2id, jeton CSRF sur les écritures et contrôle des rôles exiger_role)
   - comptes.php (gestion des comptes agents/admin, réservé au rôle admin)
@@ -26,6 +28,7 @@ Vérifications effectuées :
 
 Prochaines étapes :
 - Finalisation des comptes de démonstration / hachages Argon2id dans sql/refuge_db.sql pour le partage en équipe (et suppression de tout script temporaire de génération de hash)
+- Tests fonctionnels et de sécurité (401/403/201 sur alertes.php et incidents.php, vérification du X-CSRF-Token et des filtres sur citoyen.html)
 
 Installation et lancement (en local avec XAMPP) :
 1. Prérequis
@@ -53,4 +56,3 @@ Installation et lancement (en local avec XAMPP) :
 6. Comptes de test (démonstration locale)
   - Compte Admin (Espace Secours) : admin@refuge-eq3.fr / 1234
   - Compte Gestionnaire (Espace Gestionnaires) : gest@refuge-eq3.fr / 1234
-

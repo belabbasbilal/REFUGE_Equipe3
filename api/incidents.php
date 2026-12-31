@@ -21,6 +21,9 @@ if ($method === 'GET') {
 }
 
 if ($method === 'POST') {
+    require_once __DIR__ . '/auth_guard.php';
+    exiger_role(['agent', 'admin']);
+
     $data = json_decode(file_get_contents('php://input'), true) ?: $_POST;
 
     $titre = trim($data['titre'] ?? '');
@@ -38,7 +41,7 @@ if ($method === 'POST') {
         exit;
     }
 
-    // anti doublon 
+    // anti doublon
     $check = $pdo->prepare(
         "SELECT id, reference FROM incidents
          WHERE commune = :commune AND type_incident = :type AND etat = 'actif'

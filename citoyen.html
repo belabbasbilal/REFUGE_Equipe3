@@ -31,12 +31,29 @@
         <input type="text" id="recherche" placeholder="Ex : Marseille, Nice, Toulon, Bordeaux..." style="flex:1; margin-bottom:0;">
         <button type="button" id="btn-gps" class="btn btn-bleu">Géolocalisation GPS</button>
       </div>
+
+      <div style="display:flex; gap:1rem; flex-wrap:wrap; align-items:center; margin-top:0.75rem;">
+        <label style="display:flex; align-items:center; gap:0.35rem; cursor:pointer;">
+          <input type="checkbox" class="filtre-service" value="pmr"> PMR
+        </label>
+        <label style="display:flex; align-items:center; gap:0.35rem; cursor:pointer;">
+          <input type="checkbox" class="filtre-service" value="animaux"> Animaux
+        </label>
+        <label style="display:flex; align-items:center; gap:0.35rem; cursor:pointer;">
+          <input type="checkbox" class="filtre-service" value="restauration"> Restauration
+        </label>
+        <button type="button" id="btn-reset-filtres" class="btn" style="padding:0.25rem 0.6rem; font-size:0.85rem;">Réinitialiser</button>
+      </div>
+
       <p id="msg-gps" style="font-size:0.85rem; margin-top:0.5rem; font-weight:700;"></p>
     </div>
 
     <div id="map"></div>
 
-    <h2>État des centres disponibles</h2>
+    <div style="display:flex; justify-content:space-between; align-items:baseline; flex-wrap:wrap; gap:0.5rem;">
+      <h2>État des centres disponibles</h2>
+      <span id="compteur-centres" style="font-family:monospace; font-weight:700;">0 centre</span>
+    </div>
     <div id="grille-centres" class="grille-2"></div>
 
     <div class="bloc" style="margin-top:1.5rem;">
@@ -73,6 +90,10 @@
       return data?.[cle] || data?.data || [];
     }
 
+    function servicesActifs() {
+      return [...document.querySelectorAll(".filtre-service:checked")].map(el => el.value);
+    }
+
     function formaterServices(c) {
       const services = [];
       if (Number(c.pmr) === 1) services.push("PMR");
@@ -87,24 +108,40 @@
       return [c.adresse, ville].filter(Boolean).join(", ");
     }
 
+    function mettreAJourCompteur(nb) {
+      const el = document.getElementById("compteur-centres");
+      el.textContent = `${nb} centre${nb > 1 ? "s" : ""} disponible${nb > 1 ? "s" : ""}`;
+    }
+
     function afficherCentres() {
-      const filtre = document.getElementById("recherche").value.trim().toLowerCase();
+      const filtreTexte = document.getElementById("recherche").value.trim().toLowerCase();
+      const requis = servicesActifs();
       const grille = document.getElementById("grille-centres");
       calqueCentres.clearLayers();
 
       const visibles = centres.filter(c => {
         const etat = String(c.etat || "").toUpperCase();
         if (etat !== "OUVERT") return false;
-        if (!filtre) return true;
-        return (
-          String(c.commune || "").toLowerCase().includes(filtre) ||
-          String(c.nom || "").toLowerCase().includes(filtre) ||
-          String(c.code_postal || "").toLowerCase().includes(filtre)
-        );
+
+        if (filtreTexte) {
+          const matchTexte =
+            String(c.commune || "").toLowerCase().includes(filtreTexte) ||
+            String(c.nom || "").toLowerCase().includes(filtreTexte) ||
+            String(c.code_postal || "").toLowerCase().includes(filtreTexte) ||
+            String(c.adresse || "").toLowerCase().includes(filtreTexte);
+          if (!matchTexte) return false;
+        }
+
+        if (requis.length && !requis.every(srv => Number(c[srv]) === 1)) {
+          return false;
+        }
+        return true;
       });
 
+      mettreAJourCompteur(visibles.length);
+
       if (!visibles.length) {
-        grille.innerHTML = "<p>Aucun centre ouvert ne correspond à cette recherche.</p>";
+        grille.innerHTML = "<p>Aucun centre ouvert ne correspond à ces critères.</p>";
         return;
       }
 
@@ -115,6 +152,7 @@
         const cap = c.capacite_max ?? 0;
         const etat = String(c.etat || "OUVERT").toUpperCase();
         const coordsOk = Number.isFinite(lat) && Number.isFinite(lng);
+        const adresseComplete = formaterAdresse(c);
 
         if (coordsOk) {
           L.marker([lat, lng])
@@ -126,6 +164,10 @@
           ? `<a class="btn btn-bleu" target="_blank" rel="noopener noreferrer" href="https://www.openstreetmap.org/directions?to=${lat},${lng}">Rejoindre le centre (Itinéraire)</a>`
           : "";
 
+        const boutonCopier = adresseComplete
+          ? `<button type="button" class="btn btn-copier-adresse" data-adresse="${esc(adresseComplete)}">Copier l'adresse</button>`
+          : "";
+
         return `
           <div class="bloc">
             <div style="display:flex; justify-content:space-between; align-items:center;">
@@ -133,13 +175,34 @@
               <strong style="font-family:monospace; font-size:1.1rem;">${places} / ${cap} places</strong>
             </div>
             <h3 style="margin:0.5rem 0 0.2rem;">${esc(c.nom)}</h3>
-            <p style="font-size:0.88rem; margin-bottom:0.4rem;">${esc(formaterAdresse(c))}</p>
+            <p style="font-size:0.88rem; margin-bottom:0.4rem;">${esc(adresseComplete)}</p>
             <p style="font-size:0.85rem; font-weight:700; margin-bottom:0.4rem;">${esc(formaterServices(c))}</p>
             <p style="font-family:monospace; font-size:0.8rem; margin-bottom:0.8rem;">Dernière mise à jour : ${esc(c.maj_le || "non renseignée")}</p>
-            ${boutonItineraire}
+            <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
+              ${boutonItineraire}
+              ${boutonCopier}
+            </div>
           </div>
         `;
       }).join("");
+    }
+
+    async function copierAdresse(texte, bouton) {
+      try {
+        await navigator.clipboard.writeText(texte);
+      } catch {
+        const ta = document.createElement("textarea");
+        ta.value = texte;
+        ta.style.position = "fixed";
+        ta.style.opacity = "0";
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand("copy");
+        ta.remove();
+      }
+      const initial = bouton.textContent;
+      bouton.textContent = "Adresse copiée";
+      setTimeout(() => { bouton.textContent = initial; }, 1500);
     }
 
     function afficherAlertes(alertes) {
@@ -216,6 +279,7 @@
         afficherCentres();
       } else {
         console.error("Erreur centres.php :", resCentres.reason);
+        mettreAJourCompteur(0);
         grille.innerHTML = `<p style="color:#dc2626;">Impossible de charger les centres : ${esc(resCentres.reason?.message)}</p>`;
       }
 
@@ -239,6 +303,19 @@
     }
 
     document.getElementById("recherche").addEventListener("input", afficherCentres);
+    document.querySelectorAll(".filtre-service").forEach(cb => {
+      cb.addEventListener("change", afficherCentres);
+    });
+    document.getElementById("btn-reset-filtres").addEventListener("click", () => {
+      document.getElementById("recherche").value = "";
+      document.querySelectorAll(".filtre-service").forEach(cb => { cb.checked = false; });
+      afficherCentres();
+    });
+    document.getElementById("grille-centres").addEventListener("click", e => {
+      const btn = e.target.closest(".btn-copier-adresse");
+      if (!btn) return;
+      copierAdresse(btn.dataset.adresse || "", btn);
+    });
     document.getElementById("btn-gps").addEventListener("click", utiliserGPS);
 
     chargerDonnees();
